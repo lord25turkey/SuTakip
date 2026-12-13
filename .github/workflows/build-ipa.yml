@@ -1,0 +1,74 @@
+name: Build iOS IPA
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Create project.yml
+        run: |
+          cat << 'EOF' > project.yml
+          name: SuTakip
+          options:
+            bundleIdPrefix: com.sutakip
+            deploymentTarget:
+              iOS: "16.0"
+          targets:
+            SuTakip:
+              type: application
+              platform: iOS
+              deploymentTarget: "16.0"
+              sources:
+                - path: SuTakip
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: com.sutakip.app
+                  MARKETING_VERSION: "1.0.0"
+                  CURRENT_PROJECT_VERSION: "1"
+                  SWIFT_VERSION: "5.9"
+                  GENERATE_INFOPLIST_FILE: YES
+                  INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+                  INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
+                  INFOPLIST_KEY_UILaunchScreen_Generation: YES
+                  INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
+                  INFOPLIST_KEY_CFBundleDisplayName: SuTakip
+                  TARGETED_DEVICE_FAMILY: "1,2"
+          EOF
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned iOS app
+        run: |
+          xcodebuild \
+            -project SuTakip.xcodeproj \
+            -scheme SuTakip \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package SuTakip.ipa
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/SuTakip.app Payload/
+          zip -r SuTakip.ipa Payload
+
+      - name: Upload SuTakip.ipa Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SuTakip-ipa
+          path: SuTakip.ipa
